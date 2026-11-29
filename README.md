@@ -56,7 +56,7 @@ PBR/
 - **Blender 4.5 headless**（系统安装，非 pip）：PBR bake / mesh dump / 条件图渲染；
   路径经 `BLENDER_PATH` 环境变量或 `--blender_path` 传入。
 - **DINOv2 vitl14_reg4**：u_dit 条件特征由 trainer 在线 `torch.hub` 提取（518 输入 → 1374 tokens × 1024）；
-  hub 仓库与权重建议预缓存到本地（集群外网须经 squid 代理 `http://10.24.10.149:3128`，直连 DNS 不通）。
+  hub 仓库与权重建议预缓存到本地。
 - 集群产物落 cephfs home；编译缓存（triton/torchinductor）建议指到 home 下以跨 run 复用。
 
 ## 3. 数据制备：原始 Toys4K GLB → 训练数据
