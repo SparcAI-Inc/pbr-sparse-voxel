@@ -181,5 +181,47 @@ key=LN(value)，logits=q·k/√C+offset_bias，scatter-softmax 加权聚合）�
 | `SP_ATTN_QUERY_MODE` | mean | query 语义 mean / matrix / vector |
 | `SP_ATTN_COMPUTE_DTYPE` | bf16 | attn 核计算精度（fp32 累加） |
 | `SP_ATTN_HIGHC_FUSED` | 0 | 高通道全融合核（省显存、更慢） |
-| `SP_ATTN_GRAD_W_MODE` | atomic | grad_W 归约 atomic / gemm（gemm 只省时间不省显存） |
+| `SP_ATTN_GRAD_W_MODE` / `--grad-w-mode` | atomic | grad_W 归约 atomic / gemm（gemm 只省时间不省显存）；`flex` 切换到 §5.5 的 FlexGEMM 式实现 |
+| `SP_FLEX_AUTOTUNE` | 1 | flex 核 autotune；0 时每核只用默认配置（对拍探针用，省编译时间） |
+| `SP_FLEX_CHUNK_MB` | 512 | flex 高通道路径每块 [n, C] fp32 缓冲上限（MiB），控制瞬态显存 |
 | `SPCONV_ALGO` | auto | spconv 算法；k2s2 fp32 无 MaskImplicitGemm 算法须 native |
+
+### 5.5 FlexGEMM 式实现（`--grad-w-mode flex`）
+
+`pbr/modules/sparse/conv/sp_attn_conv_flex.py`，k3s1 submanifold，vector / mean，与原实现 state_dict 互通：
+
+- **Cin/Cout ≤ 256（`SPFlexAttnConv3d`）**：骨架取自 FlexGEMM masked implicit GEMM——体素按 27-bit 邻居掩码的
+  Gray 码排序，每个行块只遍历块内命中并集里的 tap（命中率实测仅 ~50%，原核对缺失 tap 照算）；tap 在外、Cin 在内，
+  每 tap 后做 LN + online softmax。反向拆三核且无大缓冲：pass A 按输出行重算 v 得逐命中对标量 (α, β, γ, δ)，
+  使 gv = α·gout_i + β·q_i + γ·v + δ；pass B 按输入行（对称 tap）求 grad_feats；pass C 按 tap split-K 求 grad_W。
+  grad_feats / grad_W 均无逐体素原子（原 `_fused_bwd_atomic` 的 grad_W 原子写约 3.6×10⁹ 次/层是头号热点）。
+- **更高通道（`SPFlexAttnConv3dHighC`，含 C2S 的 8 倍通道卷积）**：FlexGEMM explicit-GEMM 式——只对真实命中对按 tap
+  做 cuBLAS GEMM（bf16 入 fp32 出），LN/打分/gv 走逐对 Triton 行核，输出与 grad_feats 用 [N, 27] 命中对编号表 gather
+  求和（无原子）；前向只存逐对 μ/rstd/logit/w 标量，反向重算 V；按命中对分块（`SP_FLEX_CHUNK_MB`）控制瞬态显存。
+- **mean query**：`NbrMean` 用 gather 核直接求命中邻居均值（反向利用邻居对称性同核求梯度），不再物化 [P, Cin]。
+- **邻居预处理按 coords 张量身份跨层共享**：原实现每层返回的新 SparseTensor 带空 spatial cache，VAE 一步重建邻居索引
+  55 次；flex 模块改为同分辨率共用一份（弱引用，coords 释放即删除）。
+
+对拍（`_bench/probe_flex.py`，相对 fp64 直写参照）：C128/256/512/1024 × vector/mean × fp32/bf16 共 16 组，
+flex 误差与原实现同量级（bf16 ≤ 5e-3，高通道 bf16 低于原分块路径；`SP_FLEX_CHUNK_MB=8` 强制多块结果一致）。
+
+实测（H200，torch 2.9.1 / triton 3.5.1，batch 8 Toys4K 样例 N=1.05M，fp16 AMP，`_bench/bench_vae.py`）：
+
+| VAE 一步训练 | 耗时 | 显存峰值 |
+| --- | --- | --- |
+| attn 原实现（atomic） | 1756 ms | 37.8 GiB |
+| attn flex | 595 ms | 34.6 GiB |
+| spconv | 390 ms | 29.8 GiB |
+
+单层前向+反向（`_bench/probe_flex.py`，同上设置）：
+
+| 层 | 原实现 | flex | spconv |
+| --- | --- | --- | --- |
+| C128 @128³（N=253k） | 45.7 ms | 9.2 ms | 7.3 ms |
+| C256 @64³（N=60k） | 33.4 ms | 7.4 ms | 4.8 ms |
+| C512 @32³（N=14k） | 15.6 ms | 5.4 ms | 3.8 ms |
+| C1024 @16³（N=2.9k） | 7.9 ms | 4.4 ms | 2.7 ms |
+
+剩余热点：低通道四核合计 ~159 ms/步；`_gather_wsum` 分块时每块全表扫描（~88 ms/步）；高通道逐 tap 27 次 cuBLAS
+调用与小核的启动开销。k2s2 下采样仍走原 `SPAttnConv3d`。
+

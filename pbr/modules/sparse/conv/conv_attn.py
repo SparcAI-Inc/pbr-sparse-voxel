@@ -13,6 +13,7 @@ from .. import SparseTensor
 from .sp_attn_conv import SPAttnConv3d
 from .sp_attn_conv_fused import SPFusedAttnConv3d
 from .sp_attn_conv_fused_highc import SPFusedAttnConv3dHighC
+from .sp_attn_conv_flex import SPFlexAttnConv3d, SPFlexAttnConv3dHighC
 
 __all__ = ['SparseConv3d', 'set_attn_conv']
 
@@ -33,7 +34,12 @@ class SparseConv3d(nn.Module):
         super().__init__()
         assert stride == 1 and padding is None, 'SCVAE 仅使用 stride=1 submanifold 卷积'
         kw = dict(ATTN_CONV)
-        if out_channels <= 256:
+        if kw['grad_w_mode'] == 'flex':
+            # FlexGEMM 式: Cin/Cout ≤ 256 全融合 masked implicit GEMM; 更高通道走 explicit-GEMM 路径
+            kw = {k: v for k, v in kw.items() if k in ('query_mode', 'compute_dtype')}
+            cls = SPFlexAttnConv3d if (out_channels <= 256 and in_channels <= 256) else SPFlexAttnConv3dHighC
+            self.conv = cls(in_channels, out_channels, kernel_size, 1, bias=bias, **kw)
+        elif out_channels <= 256:
             self.conv = SPFusedAttnConv3d(in_channels, out_channels, kernel_size, 1, bias=bias, **kw)
         elif kw['query_mode'] in ('vector', 'mean') and os.environ.get('SP_ATTN_HIGHC_FUSED', '0') == '1':
             kw = {k: v for k, v in kw.items() if k in ('query_mode', 'compute_dtype')}

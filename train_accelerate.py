@@ -27,7 +27,7 @@ parser.add_argument('--mixed_precision', type=str, default='fp16', choices=['no'
 parser.add_argument('--backend', type=str, default=os.environ.get('SPARSE_BACKEND', 'attn'), choices=['spconv', 'attn'])
 parser.add_argument('--query-mode', type=str, default='mean', choices=['mean', 'matrix', 'vector'])
 parser.add_argument('--compute-dtype', type=str, default='bf16', choices=['fp32', 'tf32', 'bf16'])
-parser.add_argument('--grad-w-mode', type=str, default='atomic', choices=['gemm', 'atomic'])
+parser.add_argument('--grad-w-mode', type=str, default='atomic', choices=['gemm', 'atomic', 'flex'])
 opt = parser.parse_args()
 opt.load_dir_explicit = opt.load_dir != ''
 
