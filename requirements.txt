@@ -1,0 +1,28 @@
+# PBR 训练核心依赖 (Python 3.11 + CUDA 12.6, H200 实测版本闭包)
+# torch 需 cu126 _wheel: pip install torch==2.7.0 torchvision==0.22.0 --index-url https://download.pytorch.org/whl/cu126
+torch==2.7.0
+torchvision==0.22.0
+spconv-cu126==2.3.8
+cumm-cu126==0.7.11
+numpy==1.26.4
+triton==3.3.0
+easydict==1.14
+tqdm==4.70.1
+accelerate==1.6.0
+tensorboard==2.21.0
+pillow==11.2.1
+opencv-python-headless==4.11.0.86
+pandas==2.2.3
+# torch 2.7.0 依赖闭包硬约束 (勿升最新):
+sympy==1.13.3
+mpmath==1.3.0
+networkx==3.4.2
+
+# ---- 数据制备 / snapshot 渲染 extras (训练主路不需要) ----
+# Blender 4.5 headless (系统安装, 非 pip): dump_pbr / dump_mesh / render_cond
+# o_voxel / nvdiffrast: 源码编译 CUDA 扩展 (需 nvcc 12.6, TORCH_CUDA_ARCH_LIST=9.0)
+matplotlib==3.11.2
+trimesh==5.2.2
+utils3d==1.7
+plyfile==1.1
+# flex_gemm (可选, sp_tap_conv 的 FlexGEMM 加速路; 缺省自动回退 ABCD 核)

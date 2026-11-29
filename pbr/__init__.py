@@ -1,0 +1,1 @@
+"""pbr: 稀疏 SCVAE 独立训练包 (结构对应 G-PAINTER/gpainter, 仅保留 SCVAE 训练所需组件)。"""

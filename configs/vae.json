@@ -1,0 +1,125 @@
+{
+    "models": {
+        "denoiser": {
+            "name": "SparsePBRSCVAEAttnDownModel",
+            "args": {
+                "in_channels": 6,
+                "out_channels": 6,
+                "use_fp16": false,
+                "encoder": {
+                    "in_channels": 6,
+                    "model_channels": [64, 128, 256, 512, 1024],
+                    "latent_channels": 32,
+                    "num_blocks": [0, 4, 6, 8, 4],
+                    "block_type": [
+                        "SparseConvNeXtBlock3d",
+                        "SparseConvNeXtBlock3d",
+                        "SparseConvNeXtBlock3d",
+                        "SparseConvNeXtBlock3d",
+                        "SparseConvNeXtBlock3d"
+                    ],
+                    "down_block_type": [
+                        "SparseK2AttnConvDownResBlock3d",
+                        "SparseK2AttnConvDownResBlock3d",
+                        "SparseK2AttnConvDownResBlock3d",
+                        "SparseK2AttnConvDownResBlock3d"
+                    ],
+                    "block_args": [
+                        {"use_checkpoint": false},
+                        {"use_checkpoint": false},
+                        {"use_checkpoint": false},
+                        {"use_checkpoint": false},
+                        {"use_checkpoint": false}
+                    ],
+                    "use_fp16": false
+                },
+                "decoder": {
+                    "out_channels": 6,
+                    "model_channels": [1024, 512, 256, 128, 64],
+                    "latent_channels": 32,
+                    "num_blocks": [4, 8, 6, 4, 0],
+                    "block_type": [
+                        "SparseConvNeXtBlock3d",
+                        "SparseConvNeXtBlock3d",
+                        "SparseConvNeXtBlock3d",
+                        "SparseConvNeXtBlock3d",
+                        "SparseConvNeXtBlock3d"
+                    ],
+                    "up_block_type": [
+                        "SparseC2SResBlock3d",
+                        "SparseC2SResBlock3d",
+                        "SparseC2SResBlock3d",
+                        "SparseC2SResBlock3d"
+                    ],
+                    "block_args": [
+                        {"use_checkpoint": false},
+                        {"use_checkpoint": false},
+                        {"use_checkpoint": false},
+                        {"use_checkpoint": false},
+                        {"use_checkpoint": false}
+                    ],
+                    "use_fp16": false
+                }
+            }
+        }
+    },
+    "dataset": {
+        "name": "PBROVoxelDataset",
+        "args": {
+            "roots": ["data"],
+            "pbr_voxel_dir": "pbr_voxel_256",
+            "resolution": 256,
+            "split": "train",
+            "target_channels": 6,
+            "max_voxels": 0,
+            "max_samples": 0
+        }
+    },
+    "test_dataset": {
+        "name": "PBROVoxelDataset",
+        "args": {
+            "roots": ["data"],
+            "pbr_voxel_dir": "pbr_voxel_256",
+            "resolution": 256,
+            "split": "test",
+            "target_channels": 6,
+            "max_voxels": 0,
+            "max_samples": 0
+        }
+    },
+    "trainer": {
+        "name": "SparsePBRVoxelPatchVAETrainer",
+        "args": {
+            "max_steps": 500000,
+            "batch_size_per_gpu": 8,
+            "batch_split": 1,
+            "kl_weight": 1e-6,
+            "recon_loss_type": "l1",
+            "patch_resolution": 256,
+            "full_resolution": 256,
+            "render_resolution": 256,
+            "render_up_axis": "-z",
+            "optimizer": {
+                "name": "AdamW",
+                "args": {
+                    "lr": 0.0001,
+                    "weight_decay": 0,
+                    "betas": [0.9, 0.95]
+                }
+            },
+            "ema_rate": [0.999],
+            "grad_clip": {
+                "name": "AdaptiveGradClipper",
+                "args": {
+                    "max_norm": 4.0,
+                    "clip_percentile": 95
+                }
+            },
+            "i_log": 200,
+            "i_print": 10,
+            "num_samples": 8,
+            "i_sample": 200,
+            "i_save": 5000
+        }
+    }
+}

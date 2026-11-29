@@ -1,0 +1,13 @@
+# 训练产物 / 缓存
+results/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.ipynb_checkpoints/
+.triton_cache/
+*.log
+
+# 编辑器 / OS
+.vscode/
+.idea/
+.DS_Store
